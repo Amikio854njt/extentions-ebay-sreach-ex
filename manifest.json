@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "選択テキストで一括検索",
+  "version": "1.1.0",
+  "description": "選択テキストをヤフオク/メルカリ/ラクマ/eBay/Amazonで一括検索",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "選択テキストで検索"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_page": "options.html"
+}

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="header">
+    <h2>🔍 一括検索</h2>
+    <button id="open-options" title="設定">⚙️</button>
+  </div>
+
+  <div id="selected-text">
+    <label class="label" for="keyword">検索キーワード（編集できます）:</label>
+    <input type="text" id="keyword" placeholder="テキストを選択してください" autocomplete="off">
+    <div id="text-status" class="status"></div>
+  </div>
+
+  <div id="mode-switch" role="group" aria-label="検索モード">
+    <button type="button" data-mode="search" class="active">🔍 通常検索</button>
+    <button type="button" data-mode="sold">💰 相場・Sold</button>
+  </div>
+  <div id="mode-note" class="status"></div>
+
+  <div id="sites-list"></div>
+
+  <div class="actions">
+    <button id="select-all">全選択</button>
+    <button id="select-none">全解除</button>
+    <button id="select-default">デフォルト</button>
+  </div>
+
+  <button id="search-btn" class="primary">🚀 選択サイトで検索</button>
+
+  <script src="sites-default.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>検索サイトの管理</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="container">
+    <h1>🔍 検索サイトの管理</h1>
+    <p class="hint">
+      ポップアップに表示するサイトを追加・削除できます。<br>
+      <strong>デフォルト</strong> チェックを入れると、ポップアップを開いた時に最初から選択されます。<br>
+      URL の <code>%s</code> に検索キーワードが入ります。<br>
+      <strong>相場URL</strong> は任意です。落札済み・Sold のみを表示するURLを入れておくと、ポップアップの「💰 相場・Sold」で使われます。
+    </p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>デフォルト</th>
+          <th>表示名</th>
+          <th>検索URL</th>
+          <th>相場URL（任意）</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="site-list"></tbody>
+    </table>
+
+    <hr>
+
+    <h2>➕ サイトを追加</h2>
+    <div class="form-row">
+      <label>表示名:</label>
+      <input type="text" id="new-name" placeholder="例: 楽天">
+    </div>
+    <div class="form-row">
+      <label>検索URL:</label>
+      <input type="text" id="new-url" placeholder="https://.../%s">
+    </div>
+    <div class="form-row">
+      <label>相場URL:</label>
+      <input type="text" id="new-sold-url" placeholder="任意: https://.../%s&status=sold_out">
+    </div>
+    <div class="form-row">
+      <label>デフォルト:</label>
+      <input type="checkbox" id="new-default" checked>
+      <small>チェックすると、ポップアップを開いた時に最初から選択されます</small>
+    </div>
+    <button id="add-btn">追加</button>
+
+    <div id="message"></div>
+  </div>
+
+  <script src="sites-default.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

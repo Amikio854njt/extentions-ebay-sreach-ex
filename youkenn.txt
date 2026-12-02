@@ -1,0 +1,569 @@
+# 🎯 要件確定：拡張機能アイコンクリック方式
+
+了解しました。要件を整理します。
+
+---
+
+## 📋 確定要件
+
+| 項目 | 内容 |
+|------|------|
+| **操作** | テキスト選択 → 拡張機能アイコンクリック → ポップアップでサイト選択 → 新タブでオープン |
+| **初期登録サイト（8サイト）** | ヤフオク / メルカリ / ラクマ / eBay US・UK・AU / Amazon US・UK・AU |
+| **デフォルト選択** | ポップアップを開いた時、あらかじめチェックを入れるサイトを設定可能 |
+| **サイト追加** | 設定画面から自由に追加・削除 |
+
+---
+
+## 📁 ファイル構成
+
+```
+research-tool/
+├── manifest.json      ← popup方式
+├── content.js         ← 選択テキストを取得
+├── popup.html         ← ポップアップUI
+├── popup.js           ← タブオープン処理
+├── popup.css
+├── options.html       ← サイト管理 + デフォルト設定
+├── options.js
+└── options.css
+```
+
+---
+
+## 1️⃣ `manifest.json`
+
+```json
+{
+  "manifest_version": 3,
+  "name": "選択テキストで一括検索",
+  "version": "1.0.0",
+  "description": "選択テキストをヤフオク/メルカリ/ラクマ/eBay/Amazonで一括検索",
+  "permissions": ["activeTab", "storage"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "選択テキストで検索"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_page": "options.html"
+}
+```
+
+---
+
+## 2️⃣ `content.js`（選択テキストを監視）
+
+```javascript
+// 選択テキストが変わるたびに storage に保存
+document.addEventListener('selectionchange', () => {
+  const text = window.getSelection().toString().trim();
+  chrome.storage.local.set({ selectedText: text });
+});
+```
+
+---
+
+## 3️⃣ `popup.html`
+
+```html
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="header">
+    <h2>🔍 一括検索</h2>
+    <button id="open-options" title="設定">⚙️</button>
+  </div>
+
+  <div id="selected-text">
+    <span class="label">選択テキスト:</span>
+    <div id="text-display">（テキストを選択してください）</div>
+  </div>
+
+  <div id="sites-list"></div>
+
+  <div class="actions">
+    <button id="select-all">全選択</button>
+    <button id="select-none">全解除</button>
+    <button id="select-default">デフォルト</button>
+  </div>
+
+  <button id="search-btn" class="primary">🚀 選択サイトで検索</button>
+
+  <script src="popup.js"></script>
+</body>
+</html>
+```
+
+---
+
+## 4️⃣ `popup.js`
+
+```javascript
+// デフォルトのサイト一覧
+const DEFAULT_SITES = [
+  { id: 'yahoo',    name: 'ヤフオク',     url: 'https://auctions.yahoo.co.jp/search/search?p=%s',            defaultChecked: true },
+  { id: 'mercari',  name: 'メルカリ',     url: 'https://www.mercari.com/jp/search/?keyword=%s',              defaultChecked: true },
+  { id: 'rakuma',   name: 'ラクマ',       url: 'https://fril.jp/search?query=%s',                            defaultChecked: true },
+  { id: 'ebay-us',  name: 'eBay US',      url: 'https://www.ebay.com/sch/i.html?_nkw=%s',                    defaultChecked: true },
+  { id: 'ebay-uk',  name: 'eBay UK',      url: 'https://www.ebay.co.uk/sch/i.html?_nkw=%s',                  defaultChecked: false },
+  { id: 'ebay-au',  name: 'eBay AU',      url: 'https://www.ebay.com.au/sch/i.html?_nkw=%s',                 defaultChecked: false },
+  { id: 'amazon-us', name: 'Amazon US',   url: 'https://www.amazon.com/s?k=%s',                              defaultChecked: true },
+  { id: 'amazon-uk', name: 'Amazon UK',   url: 'https://www.amazon.co.uk/s?k=%s',                            defaultChecked: false },
+  { id: 'amazon-au', name: 'Amazon AU',   url: 'https://www.amazon.com.au/s?k=%s',                           defaultChecked: false }
+];
+
+// 初期化
+async function init() {
+  // サイト一覧を取得（なければデフォルト）
+  let data = await chrome.storage.sync.get('sites');
+  if (!data.sites || data.sites.length === 0) {
+    await chrome.storage.sync.set({ sites: DEFAULT_SITES });
+    data = { sites: DEFAULT_SITES };
+  }
+  const sites = data.sites;
+
+  // 選択テキストを取得
+  const textData = await chrome.storage.local.get('selectedText');
+  const selectedText = textData.selectedText || '';
+  document.getElementById('text-display').textContent = selectedText || '（テキストを選択してください）';
+
+  // サイト一覧を描画
+  const listEl = document.getElementById('sites-list');
+  listEl.innerHTML = '';
+  sites.forEach(site => {
+    const label = document.createElement('label');
+    label.className = 'site-item';
+    label.innerHTML = `
+      <input type="checkbox" data-id="${site.id}" ${site.defaultChecked ? 'checked' : ''}>
+      <span class="site-name">${escapeHtml(site.name)}</span>
+    `;
+    listEl.appendChild(label);
+  });
+
+  // ボタンイベント
+  document.getElementById('select-all').addEventListener('click', () => setAllChecked(true));
+  document.getElementById('select-none').addEventListener('click', () => setAllChecked(false));
+  document.getElementById('select-default').addEventListener('click', () => {
+    sites.forEach(s => {
+      const cb = document.querySelector(`input[data-id="${s.id}"]`);
+      if (cb) cb.checked = s.defaultChecked;
+    });
+  });
+
+  document.getElementById('search-btn').addEventListener('click', () => {
+    if (!selectedText) {
+      alert('テキストが選択されていません');
+      return;
+    }
+    const checkedIds = Array.from(document.querySelectorAll('input[type="checkbox"]:checked'))
+      .map(cb => cb.dataset.id);
+    if (checkedIds.length === 0) {
+      alert('検索サイトを選択してください');
+      return;
+    }
+    const keyword = encodeURIComponent(selectedText);
+    checkedIds.forEach(id => {
+      const site = sites.find(s => s.id === id);
+      if (site) {
+        chrome.tabs.create({ url: site.url.replace('%s', keyword), active: false });
+      }
+    });
+    window.close();
+  });
+
+  document.getElementById('open-options').addEventListener('click', () => {
+    chrome.runtime.openOptionsPage();
+    window.close();
+  });
+}
+
+function setAllChecked(checked) {
+  document.querySelectorAll('#sites-list input[type="checkbox"]').forEach(cb => {
+    cb.checked = checked;
+  });
+}
+
+function escapeHtml(str) {
+  return str.replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+init();
+```
+
+---
+
+## 5️⃣ `popup.css`
+
+```css
+body {
+  width: 340px;
+  font-family: "Hiragino Sans", "Meiryo", sans-serif;
+  padding: 12px;
+  font-size: 13px;
+  margin: 0;
+}
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+h2 { margin: 0; font-size: 15px; color: #0066cc; }
+#open-options {
+  background: none;
+  border: none;
+  font-size: 16px;
+  cursor: pointer;
+}
+#selected-text {
+  background: #f0f7ff;
+  padding: 8px;
+  border-radius: 4px;
+  margin-bottom: 10px;
+}
+.label { font-size: 11px; color: #666; display: block; margin-bottom: 2px; }
+#text-display {
+  font-weight: bold;
+  color: #333;
+  word-break: break-all;
+  max-height: 60px;
+  overflow-y: auto;
+}
+#sites-list {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid #eee;
+  border-radius: 4px;
+  padding: 4px;
+  margin-bottom: 8px;
+}
+.site-item {
+  display: flex;
+  align-items: center;
+  padding: 6px 8px;
+  cursor: pointer;
+  border-radius: 3px;
+}
+.site-item:hover { background: #f7f7f7; }
+.site-item input { margin-right: 8px; }
+.site-name { flex: 1; }
+.actions {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.actions button {
+  flex: 1;
+  padding: 6px;
+  border: 1px solid #ccc;
+  background: white;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 11px;
+}
+.actions button:hover { background: #f0f0f0; }
+.primary {
+  width: 100%;
+  padding: 10px;
+  background: #28a745;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  font-weight: bold;
+  cursor: pointer;
+  font-size: 13px;
+}
+.primary:hover { background: #218838; }
+```
+
+---
+
+## 6️⃣ `options.html`
+
+```html
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>検索サイトの管理</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="container">
+    <h1>🔍 検索サイトの管理</h1>
+    <p class="hint">
+      ポップアップに表示するサイトを追加・削除できます。<br>
+      <strong>デフォルト</strong> チェックを入れると、ポップアップを開いた時に最初から選択されます。<br>
+      URL の <code>%s</code> に選択テキストが入ります。
+    </p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>デフォルト</th>
+          <th>表示名</th>
+          <th>検索URL</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="site-list"></tbody>
+    </table>
+
+    <hr>
+
+    <h2>➕ サイトを追加</h2>
+    <div class="form-row">
+      <label>表示名:</label>
+      <input type="text" id="new-name" placeholder="例: 楽天">
+    </div>
+    <div class="form-row">
+      <label>検索URL:</label>
+      <input type="text" id="new-url" placeholder="https://.../%s">
+    </div>
+    <div class="form-row">
+      <label>デフォルト:</label>
+      <input type="checkbox" id="new-default" checked>
+      <small>チェックすると、ポップアップを開いた時に最初から選択されます</small>
+    </div>
+    <button id="add-btn">追加</button>
+
+    <div id="message"></div>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>
+```
+
+---
+
+## 7️⃣ `options.js`
+
+```javascript
+const siteList = document.getElementById('site-list');
+const newNameInput = document.getElementById('new-name');
+const newUrlInput = document.getElementById('new-url');
+const newDefaultInput = document.getElementById('new-default');
+const addBtn = document.getElementById('add-btn');
+const message = document.getElementById('message');
+
+async function render() {
+  const data = await chrome.storage.sync.get('sites');
+  const sites = data.sites || [];
+  siteList.innerHTML = '';
+
+  sites.forEach((site, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><input type="checkbox" class="toggle-default" data-i="${i}" ${site.defaultChecked ? 'checked' : ''}></td>
+      <td><input type="text" class="edit-name" data-i="${i}" value="${escapeHtml(site.name)}"></td>
+      <td><input type="text" class="edit-url" data-i="${i}" value="${escapeHtml(site.url)}"></td>
+      <td><button class="delete-btn" data-i="${i}">削除</button></td>
+    `;
+    siteList.appendChild(tr);
+  });
+
+  document.querySelectorAll('.toggle-default').forEach(el => {
+    el.addEventListener('change', async (e) => {
+      const sites = (await chrome.storage.sync.get('sites')).sites;
+      sites[parseInt(e.target.dataset.i)].defaultChecked = e.target.checked;
+      await chrome.storage.sync.set({ sites });
+    });
+  });
+
+  document.querySelectorAll('.edit-name, .edit-url').forEach(el => {
+    el.addEventListener('change', async (e) => {
+      const sites = (await chrome.storage.sync.get('sites')).sites;
+      const i = parseInt(e.target.dataset.i);
+      if (e.target.classList.contains('edit-name')) sites[i].name = e.target.value;
+      if (e.target.classList.contains('edit-url')) sites[i].url = e.target.value;
+      await chrome.storage.sync.set({ sites });
+    });
+  });
+
+  document.querySelectorAll('.delete-btn').forEach(el => {
+    el.addEventListener('click', async (e) => {
+      const sites = (await chrome.storage.sync.get('sites')).sites;
+      sites.splice(parseInt(e.target.dataset.i), 1);
+      await chrome.storage.sync.set({ sites });
+      render();
+      showMsg('削除しました', 'success');
+    });
+  });
+}
+
+addBtn.addEventListener('click', async () => {
+  const name = newNameInput.value.trim();
+  const url = newUrlInput.value.trim();
+  if (!name || !url) return showMsg('表示名とURLを入力してください', 'error');
+  if (!url.includes('%s')) return showMsg('URL に %s を含めてください', 'error');
+
+  const data = await chrome.storage.sync.get('sites');
+  const sites = data.sites || [];
+  sites.push({
+    id: 'custom-' + Date.now(),
+    name,
+    url,
+    defaultChecked: newDefaultInput.checked
+  });
+  await chrome.storage.sync.set({ sites });
+
+  newNameInput.value = '';
+  newUrlInput.value = '';
+  render();
+  showMsg('追加しました', 'success');
+});
+
+function showMsg(text, type) {
+  message.textContent = text;
+  message.className = type;
+  setTimeout(() => { message.textContent = ''; }, 2000);
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+render();
+```
+
+---
+
+## 8️⃣ `options.css`
+
+```css
+body {
+  font-family: "Hiragino Sans", "Meiryo", sans-serif;
+  background: #f5f5f5;
+  margin: 0;
+  padding: 20px;
+}
+.container {
+  max-width: 900px;
+  margin: 0 auto;
+  background: white;
+  padding: 24px;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+h1 { margin-top: 0; color: #0066cc; }
+h2 { color: #444; font-size: 15px; margin-top: 24px; }
+.hint {
+  background: #fff8e1;
+  border-left: 4px solid #ffc107;
+  padding: 10px 14px;
+  font-size: 13px;
+  margin: 12px 0;
+}
+code {
+  background: #f0f0f0;
+  padding: 2px 6px;
+  border-radius: 3px;
+  color: #d9534f;
+}
+table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+th, td { padding: 8px; border-bottom: 1px solid #eee; text-align: left; }
+th { background: #f7f7f7; font-size: 12px; }
+td input[type="text"] { width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+button {
+  padding: 6px 12px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: white;
+  cursor: pointer;
+}
+button:hover { background: #f0f0f0; }
+.delete-btn { color: #d9534f; border-color: #d9534f; }
+.delete-btn:hover { background: #fdecea; }
+.form-row {
+  margin: 10px 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.form-row label { flex: 0 0 80px; font-weight: bold; }
+.form-row input[type="text"] { flex: 1; padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
+.form-row small { display: block; margin-left: 90px; color: #777; font-size: 11px; }
+#add-btn {
+  background: #28a745;
+  color: white;
+  border: none;
+  padding: 10px 20px;
+  font-weight: bold;
+  margin-top: 8px;
+}
+#add-btn:hover { background: #218838; }
+#message { margin-top: 10px; font-weight: bold; }
+#message.success { color: #28a745; }
+#message.error { color: #d9534f; }
+hr { border: none; border-top: 1px solid #eee; margin: 20px 0; }
+```
+
+---
+
+## 🚀 導入方法
+
+1. `research-tool/` フォルダに上記8ファイルを作成
+2. Chrome `chrome://extensions/` → デベロッパーモード ON
+3. 「パッケージ化されていない拡張機能を読み込む」→ フォルダ選択
+
+---
+
+## 📖 使い方
+
+### 基本フロー
+```
+① Webページでテキストをドラッグ選択
+② ツールバーの拡張機能アイコンをクリック
+③ ポップアップが開く
+   - 選択テキストが表示される
+   - 8サイト（+ 追加したサイト）が並ぶ
+   - デフォルトでチェックが入っている
+④ 必要に応じてチェックを調整
+⑤ 「🚀 選択サイトで検索」をクリック
+⑥ チェックしたサイト分のタブが一斉に開く
+```
+
+### デフォルト選択のカスタマイズ
+- 拡張機能の「詳細」→「拡張機能のオプション」
+- 各サイトの「デフォルト」列のチェックで、ポップアップを開いた時の初期状態を制御
+- よく使うサイトだけデフォルトONにしておけば、毎回クリックする手間が省ける
+
+### 一括操作ボタン
+- **全選択**: 全サイトにチェック
+- **全解除**: 全サイトのチェックを外す
+- **デフォルト**: 設定画面で決めたデフォルト状態に戻す
+
+---
+
+## 🎓 設計のポイント
+
+| 工夫 | 効果 |
+|------|------|
+| **`content.js` で選択テキストを常時監視** | アイコンクリック時に確実にテキストを取得 |
+| **`defaultChecked` フラグ** | 「よく使うサイト」を初期選択状態に。操作の手間を最小化 |
+| **3種類の一括操作ボタン** | 「全部見たい」「絞り込みたい」「初期に戻したい」の全てに対応 |
+| **`active: false` でタブオープン** | 作業中のタブからフォーカスが外れない |
+| **設定画面でデフォルト制御** | コード修正なしで初期状態をカスタマイズ可能 |
+
+---
+
+## 💬 確認ポイント
+
+**ラクマの検索URL**について：
+現在は `https://fril.jp/search?query=%s` を設定していますが、もしURL仕様が異なる場合は設定画面から修正できます。
+
+この実装で進めてよろしいでしょうか？  
+あるいは、「こういうボタンも欲しい」「初期サイトの順番を変えたい」などのご要望があれば教えてください。
