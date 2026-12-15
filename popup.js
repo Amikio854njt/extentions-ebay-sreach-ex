@@ -69,8 +69,8 @@ async function init() {
     updateSearchLabel(sites);
   });
 
-  // 検索実行
-  document.getElementById('search-btn').addEventListener('click', async () => {
+  // 検索実行（ボタンのクリックと、キーワード欄の Enter の両方から呼ぶ）
+  const runSearch = async () => {
     const keyword = normalizeKeyword(keywordEl.value);
     if (!keyword) {
       alert('検索キーワードを入力してください');
@@ -120,6 +120,14 @@ async function init() {
         '\n（設定画面で相場URLを追加できます）');
     }
     window.close();
+  };
+  document.getElementById('search-btn').addEventListener('click', runSearch);
+
+  // Enter でも検索。日本語入力の変換確定の Enter（isComposing / keyCode 229）は無視する
+  keywordEl.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    runSearch();
   });
 
   // 設定画面を開く
