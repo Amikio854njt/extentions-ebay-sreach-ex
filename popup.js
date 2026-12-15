@@ -22,6 +22,10 @@ async function init() {
   statusEl.textContent = status.message;
   statusEl.className = status.cls;
 
+  // 開いた直後に入力できるよう、キーワード欄にフォーカスして全選択する
+  keywordEl.focus();
+  keywordEl.select();
+
   // サイト一覧を描画
   const listEl = document.getElementById('sites-list');
   listEl.innerHTML = '';
@@ -45,18 +49,28 @@ async function init() {
   });
   setMode('search', sites);
 
+  // チェックの変更をボタンの件数表示に反映する
+  listEl.addEventListener('change', () => updateSearchLabel(sites));
+
   // 一括操作ボタン
-  document.getElementById('select-all').addEventListener('click', () => setAllChecked(true));
-  document.getElementById('select-none').addEventListener('click', () => setAllChecked(false));
+  document.getElementById('select-all').addEventListener('click', () => {
+    setAllChecked(true);
+    updateSearchLabel(sites);
+  });
+  document.getElementById('select-none').addEventListener('click', () => {
+    setAllChecked(false);
+    updateSearchLabel(sites);
+  });
   document.getElementById('select-default').addEventListener('click', () => {
     document.querySelectorAll('#sites-list input[type="checkbox"]').forEach(cb => {
       const site = sites.find(s => s.id === cb.dataset.id);
       cb.checked = !!(site && site.defaultChecked);
     });
+    updateSearchLabel(sites);
   });
 
   // 検索実行
-  document.getElementById('search-btn').addEventListener('click', () => {
+  document.getElementById('search-btn').addEventListener('click', async () => {
     const keyword = normalizeKeyword(keywordEl.value);
     if (!keyword) {
       alert('検索キーワードを入力してください');
@@ -87,9 +101,18 @@ async function init() {
       return;
     }
 
+    // 元のタブの右隣に、開いた順に並ぶよう index をずらして作る
     const encoded = encodeURIComponent(keyword);
-    templates.forEach(template => {
-      chrome.tabs.create({ url: template.replace('%s', encoded), active: false });
+    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+    const origin = tabs && tabs[0];
+    templates.forEach((template, i) => {
+      const opts = { url: template.replace('%s', encoded), active: false };
+      if (origin && typeof origin.index === 'number') {
+        opts.index = origin.index + 1 + i;
+        opts.windowId = origin.windowId;
+      }
+      if (origin && origin.id != null) opts.openerTabId = origin.id;
+      chrome.tabs.create(opts);
     });
 
     if (skipped.length > 0) {
@@ -126,6 +149,21 @@ function setMode(mode, sites) {
       sites.filter(s => s.soldUrl).length + ' / ' + sites.length + ' サイト）'
     : '';
   noteEl.className = isSold ? 'status warn' : 'status';
+
+  updateSearchLabel(sites);
+}
+
+// 検索ボタンに、いま検索されるサイト数を表示する（相場モードでは相場URLがあるサイトだけを数える）
+function updateSearchLabel(sites) {
+  const count = Array.from(
+    document.querySelectorAll('#sites-list input[type="checkbox"]:checked')
+  ).filter(cb => {
+    const site = sites.find(s => s.id === cb.dataset.id);
+    return site && (currentMode === 'sold' ? site.soldUrl : site.url);
+  }).length;
+
+  document.getElementById('search-btn').textContent =
+    count > 0 ? '🚀 ' + count + 'サイトで検索' : '🚀 選択サイトで検索';
 }
 
 // キーワードの正規化：改行・タブ・全角/非改行スペース・ゼロ幅文字を空白1つに畳む
