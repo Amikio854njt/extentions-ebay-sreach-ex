@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>eBay 自動リサーチ</title>
+  <link rel="stylesheet" href="research.css">
+</head>
+<body>
+  <div class="container">
+    <header class="page-header">
+      <div>
+        <h1>📊 eBay 自動リサーチ</h1>
+        <p class="hint">
+          eBay の落札済み（Sold）を調べ、指定の期間に一定数以上売れているキーワードだけを残します。<br>
+          条件を満たしたものは、ヤフオク・メルカリ・ブックオフの出品価格も調べて並べます。
+        </p>
+      </div>
+    </header>
+
+    <section class="panel">
+      <label class="field">
+        <span>検索キーワード（1行に1つ）</span>
+        <textarea id="keywords" rows="4" placeholder="gameboy&#10;pokemon card"></textarea>
+      </label>
+      <div class="options">
+        <label class="field small">
+          <span>最低販売数</span>
+          <input type="number" id="min-sold" value="10" min="1" step="1">
+        </label>
+        <label class="field small">
+          <span>期間（か月）</span>
+          <input type="number" id="months" value="3" min="1" max="12" step="1">
+        </label>
+        <label class="field small">
+          <span>為替レート（1 USD → 円）</span>
+          <input type="number" id="rate" value="150" min="1" step="0.01">
+        </label>
+        <label class="field small">
+          <span>eBay手数料率（%）</span>
+          <input type="number" id="fee-rate" value="13.25" min="0" max="100" step="0.01">
+        </label>
+        <label class="field small">
+          <span>固定手数料（USD）</span>
+          <input type="number" id="fixed-fee" value="0.4" min="0" step="0.01">
+        </label>
+        <label class="field small">
+          <span>目標利益率（%）</span>
+          <input type="number" id="target-margin" value="20" min="0" max="100" step="0.1">
+        </label>
+        <label class="check">
+          <input type="checkbox" id="jp-sites" checked>
+          ヤフオク・メルカリ・ブックオフの価格も調べる
+        </label>
+      </div>
+      <div class="actions">
+        <button id="run" class="primary">▶ リサーチ開始</button>
+        <button id="stop" disabled>■ 停止</button>
+        <button id="clear" type="button">結果をクリア</button>
+      </div>
+      <p class="note">
+        調査中はバックグラウンドのタブで各サイトを開き、表示された内容から読み取ります（終わったら閉じます）。
+        eBay の落札済み検索はログインが必要です。Chrome で eBay にログインしてから実行してください。
+        ログイン画面・CAPTCHA・ページの仕様変更があると、そのサイトは0件になります。
+        各サイトの利用規約に沿って、自分の作業の範囲で使ってください。
+      </p>
+    </section>
+
+    <section class="log-wrap">
+      <h2>進行状況</h2>
+      <div id="status-log" class="log"></div>
+    </section>
+
+    <section class="results-wrap">
+      <h2>比較結果</h2>
+      <p id="summary" class="summary"></p>
+      <div class="filters">
+        <label class="check"><input type="checkbox" id="filter-met"> 最低販売数以上だけ表示</label>
+        <label class="check"><input type="checkbox" id="filter-profit"> 利益が出るものだけ表示</label>
+      </div>
+      <div class="table-scroll">
+        <table id="results">
+          <thead>
+            <tr>
+              <th rowspan="2">キーワード</th>
+              <th rowspan="2">一番売れている商品名</th>
+              <th colspan="4" class="group-ebay">eBay 落札（期間内）</th>
+              <th colspan="3" class="group-jp">ヤフオク</th>
+              <th colspan="3" class="group-jp">メルカリ</th>
+              <th colspan="3" class="group-jp">ブックオフ</th>
+              <th colspan="5" class="group-result">比較</th>
+              <th rowspan="2">シート</th>
+            </tr>
+            <tr>
+              <th class="group-ebay">販売数</th>
+              <th class="group-ebay">平均(USD)</th>
+              <th class="group-ebay">最安(USD)</th>
+              <th class="group-ebay">最高(USD)</th>
+              <th class="group-jp">件数</th>
+              <th class="group-jp">最安(円)</th>
+              <th class="group-jp">平均(円)</th>
+              <th class="group-jp">件数</th>
+              <th class="group-jp">最安(円)</th>
+              <th class="group-jp">平均(円)</th>
+              <th class="group-jp">件数</th>
+              <th class="group-jp">最安(円)</th>
+              <th class="group-jp">平均(円)</th>
+              <th class="group-result">最安仕入(円)</th>
+              <th class="group-result">eBay平均(円)</th>
+              <th class="group-result">差額(円)</th>
+              <th class="group-result">仕入上限(円)</th>
+              <th class="group-result">利益(円)</th>
+            </tr>
+          </thead>
+          <tbody id="result-body"></tbody>
+        </table>
+      </div>
+      <div id="details"></div>
+    </section>
+  </div>
+
+  <script src="research.js"></script>
+</body>
+</html>

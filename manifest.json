@@ -1,9 +1,15 @@
 {
   "manifest_version": 3,
   "name": "選択テキストで一括検索",
-  "version": "1.1.0",
-  "description": "選択テキストをヤフオク/メルカリ/ラクマ/eBay/Amazonで一括検索",
-  "permissions": ["activeTab", "scripting", "storage"],
+  "version": "1.2.2",
+  "description": "選択テキストを一括検索。eBayの売れ筋を自動で調べて日本サイトと価格比較",
+  "permissions": ["activeTab", "scripting", "storage", "tabs"],
+  "host_permissions": [
+    "https://www.ebay.com/*",
+    "https://auctions.yahoo.co.jp/*",
+    "https://jp.mercari.com/*",
+    "https://shopping.bookoff.co.jp/*"
+  ],
   "action": {
     "default_popup": "popup.html",
     "default_title": "選択テキストで検索"

@@ -122,3 +122,16 @@ h2 { margin: 0; font-size: 15px; color: #0066cc; }
   font-size: 13px;
 }
 .primary:hover { background: #218838; }
+.secondary {
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px;
+  background: #eef5ff;
+  color: #0066cc;
+  border: 1px solid #b8d4f5;
+  border-radius: 4px;
+  font-weight: bold;
+  cursor: pointer;
+  font-size: 12px;
+}
+.secondary:hover { background: #e0edff; }

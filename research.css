@@ -1,0 +1,127 @@
+body {
+  font-family: "Hiragino Sans", "Meiryo", sans-serif;
+  background: #f5f6f8;
+  margin: 0;
+  padding: 20px;
+  color: #222;
+  font-size: 13px;
+}
+.container { max-width: 1400px; margin: 0 auto; }
+.page-header { margin-bottom: 14px; }
+h1 { margin: 0 0 8px; font-size: 20px; color: #0066cc; }
+h2 { font-size: 15px; margin: 0 0 8px; color: #333; }
+.hint {
+  background: #fff8e1;
+  border-left: 4px solid #ffc107;
+  padding: 10px 14px;
+  margin: 8px 0 0;
+  line-height: 1.7;
+}
+.panel {
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field > span { font-size: 12px; color: #555; font-weight: bold; }
+.field textarea,
+.field input[type="number"] {
+  padding: 8px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-size: 13px;
+  font-family: inherit;
+  box-sizing: border-box;
+}
+.field textarea { width: 100%; resize: vertical; }
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-end;
+  margin: 12px 0;
+}
+.field.small input { width: 130px; }
+.check { display: flex; align-items: center; gap: 6px; font-size: 12px; padding-bottom: 8px; }
+.actions { display: flex; gap: 8px; align-items: center; }
+button {
+  padding: 8px 14px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #fff;
+  cursor: pointer;
+  font-size: 13px;
+}
+button:hover:not(:disabled) { background: #f0f0f0; }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary {
+  background: #28a745;
+  border-color: #28a745;
+  color: #fff;
+  font-weight: bold;
+}
+button.primary:hover:not(:disabled) { background: #218838; }
+.note { color: #666; font-size: 12px; line-height: 1.6; margin: 10px 0 0; }
+.log-wrap, .results-wrap {
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.log {
+  max-height: 180px;
+  overflow-y: auto;
+  background: #fafafa;
+  border: 1px solid #eee;
+  border-radius: 4px;
+  padding: 8px 10px;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.log-line.error { color: #c0392b; }
+.log-line.ok { color: #1e8449; }
+.log-line.info { color: #555; }
+.summary { font-size: 12px; color: #444; margin: 0 0 10px; }
+.table-scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 1500px; }
+th, td {
+  border: 1px solid #e3e3e3;
+  padding: 6px 8px;
+  text-align: right;
+  white-space: nowrap;
+  font-size: 12px;
+}
+th { background: #f7f7f7; font-weight: bold; text-align: center; }
+th.group-ebay, td.group-ebay { background: #eef5ff; }
+th.group-jp, td.group-jp { background: #fffdf0; }
+th.group-result, td.group-result { background: #f4fbf4; font-weight: bold; }
+td.kw { text-align: left; font-weight: bold; white-space: normal; min-width: 160px; }
+td.top-product { text-align: left; white-space: normal; min-width: 180px; max-width: 300px; }
+td.ok { color: #166534; }
+td.ng { color: #b91c1c; }
+td.muted { color: #999; }
+td.copy-cell { text-align: center; background: #f4fbf4; }
+button.copy-btn { padding: 4px 8px; font-size: 11px; }
+.filters { display: flex; flex-wrap: wrap; gap: 16px; margin: 0 0 10px; }
+.filters .check { padding-bottom: 0; }
+tr.not-met td { opacity: 0.65; }
+.details-block {
+  margin-top: 12px;
+  border: 1px solid #e3e3e3;
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: #fcfcfc;
+}
+.details-block summary { cursor: pointer; font-weight: bold; }
+.details-cols { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px; }
+.details-col { flex: 1 1 300px; min-width: 260px; }
+.details-col h4 { margin: 0 0 4px; font-size: 12px; color: #444; }
+.details-col ol { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.7; }
+.details-col a { color: #0066cc; text-decoration: none; }
+.details-col a:hover { text-decoration: underline; }
+.details-col .price { font-weight: bold; }
+.details-col .muted { color: #888; }

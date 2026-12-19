@@ -130,6 +130,12 @@ async function init() {
     runSearch();
   });
 
+  // eBay 自動リサーチ画面を開く
+  document.getElementById('open-research').addEventListener('click', () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL('research.html') });
+    window.close();
+  });
+
   // 設定画面を開く
   document.getElementById('open-options').addEventListener('click', () => {
     chrome.runtime.openOptionsPage();
