@@ -184,7 +184,7 @@ async function extractYahoo() {
   }
   const map = new Map();
   for (const a of Array.from(document.querySelectorAll('a[href*="/jp/auction/"]'))) {
-    const m = a.href.match(/\/jp\/auction\/([a-z]\d+)/i);
+    const m = a.href.match(/\/jp\/auction\/([a-z0-9]+)/i);
     if (!m) continue;
     const id = m[1];
     // 価格を含む一番近い親を探す
@@ -298,12 +298,14 @@ function findTopProduct(items) {
   for (const list of groups.values()) {
     const n = list.length;
     const avg = list.reduce((s, x) => s + x.price, 0) / n;
-    // 代表の商品名: 同じ名前が一番多いもの。同じ数なら短いもの
+    // 代表の商品名: 同じ名前が一番多いもの。同じ数なら短いもの。長さも同じなら文字コード順で先のもの
     const counts = new Map();
     for (const x of list) counts.set(x.title, (counts.get(x.title) || 0) + 1);
     let title = list[0].title, bestN = -1;
     for (const [t, c] of counts) {
-      if (c > bestN || (c === bestN && t.length < title.length)) { title = t; bestN = c; }
+      if (c > bestN || (c === bestN && (t.length < title.length || (t.length === title.length && t < title)))) {
+        title = t; bestN = c;
+      }
     }
     if (!top || n > top.count || (n === top.count && avg > top.avg)) top = { title, count: n, avg };
   }
@@ -594,6 +596,8 @@ async function researchKeyword(keyword, index, cfg) {
     result.undated = ebayItems.length - dated.length;
   }
   result.ebayStats = summarize(inWindow);
+  // eBay平均(円) は eBay の数値がある行すべてで出す（条件未達の行も出す）
+  result.ebayYen = result.ebayStats.avg != null ? result.ebayStats.avg * cfg.rate : null;
   result.topProduct = findTopProduct(inWindow);
   result.capped = ebayItems.length >= 240;
   if (result.ebayStats.count > 0) {
@@ -639,7 +643,6 @@ async function researchKeyword(keyword, index, cfg) {
     const mink = [result.yahoo, result.mercari, result.bookoff]
       .filter(s => s.count > 0 && s.min != null).map(s => s.min);
     result.jpMin = mink.length ? Math.min.apply(null, mink) : null;
-    result.ebayYen = result.ebayStats.avg != null ? result.ebayStats.avg * cfg.rate : null;
     result.diff = (result.ebayYen != null && result.jpMin != null) ? result.ebayYen - result.jpMin : null;
     result.buyLimit = buyLimitCalc(result.ebayYen, cfg.feeRate, cfg.fixedFee, cfg.rate, cfg.targetMargin);
     result.profit = (result.buyLimit != null && result.jpMin != null) ? result.buyLimit - result.jpMin : null;
