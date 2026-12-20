@@ -230,7 +230,8 @@ async function extractMercari() {
     let t = text.replace(/^.*?[¥￥]\s*[\d,]+\s*/, '').trim();
     if (!t) {
       const img = a.querySelector('img[alt]');
-      if (img) t = (img.alt || '').trim();
+      // 画像の alt は「…のサムネイル」で終わることがある。これは商品名ではないので除く
+      if (img) t = (img.alt || '').replace(/のサムネイル$/, '').trim();
     }
     if (t && t.length > cur.title.length && !/^[¥￥]/.test(t)) cur.title = t;
     map.set(id, cur);
@@ -280,14 +281,15 @@ function bookoffUrl(keyword) {
 // 落札商品を商品ごとにまとめ、一番多く売れている商品を返す。
 // 商品名から状態・グレード・宣伝の言葉だけを除き、残った単語（カード名・型番・セット名など）が
 // すべて同じものを同じ商品として数える。似ているだけの別商品はまとめない。
+const TOP_NOISE = new Set(['pokemon','tcg','card','cards','nm','lp','mp','hp','mint','near','fresh','pack','rare','holo','reverse','full','art','secret','ultra','illustration','shiny','vault','english','en','japanese','jp','new','sealed','lot','promo','stamp','gem','psa','cgc','ace','bg','company','the','for','sale','and','with','common','uncommon','sv','perfect','subgrades','moderately','played','very','good','excellent','lightly','heavy',
+  '美品','良好品','新品','未使用','送料無料','送料込み','匿名配送','即発送','即日発送']);
+
 function findTopProduct(items) {
-  const NOISE = new Set(['pokemon','tcg','card','cards','nm','lp','mp','hp','mint','near','fresh','pack','rare','holo','reverse','full','art','secret','ultra','illustration','shiny','vault','english','en','japanese','jp','new','sealed','lot','promo','stamp','gem','psa','cgc','ace','bg','company','the','for','sale','and','with','common','uncommon','sv','perfect','subgrades','moderately','played','very','good','excellent','lightly','heavy',
-    '美品','良好品','新品','未使用','送料無料','送料込み','匿名配送','即発送','即日発送']);
   const keyOf = title => Array.from(new Set(String(title || '').toLowerCase()
     .replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff/]+/g, ' ')
     .split(' ')
     .map(w => w.replace(/^\/+|\/+$/g, ''))
-    .filter(w => w && !NOISE.has(w) && !/^\d{1,4}$/.test(w)))).sort().join(' ');
+    .filter(w => w && !TOP_NOISE.has(w) && !/^\d{1,4}$/.test(w)))).sort().join(' ');
   const groups = new Map();
   for (const it of items) {
     const k = keyOf(it.title);
@@ -311,6 +313,62 @@ function findTopProduct(items) {
     if (!top || n > top.count || (n === top.count && avg > top.avg)) top = { title, count: n, avg };
   }
   return top;
+}
+
+// 商品名を単語に分ける（5.8 の照合用。ノイズ語も数字も除かない）
+function titleWords(title) {
+  return String(title || '').toLowerCase()
+    .replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff/]+/g, ' ')
+    .split(' ')
+    .map(w => w.replace(/^\/+|\/+$/g, ''))
+    .filter(Boolean);
+}
+
+// eBay の一番売れている商品を、同じ商品を見つけるための単語に変える（指示書 5.8）。
+// 5.4 と同じように単語に分け、状態・グレード・宣伝の言葉と1〜4桁の数字だけの語を除く。
+// 残った単語を前から最大8語使う。
+function productTokens(title) {
+  const words = titleWords(title).filter(w => !TOP_NOISE.has(w) && !/^\d{1,4}$/.test(w));
+  return Array.from(new Set(words)).slice(0, 8);
+}
+function productQuery(title) {
+  return productTokens(title).join(' ');
+}
+
+// 互換品・コピー品・レプリカは、型番が同じでも別物。同じ商品に数えない（指示書 5.8）。
+// 英語の単語は前後の文字を見て、別の単語の一部には当てない。
+const FAKE_PRODUCT_RE = /互換|コピー|レプリカ|模造|複製|偽物|贋物|パチモン|海賊版|compatible|compatibility|clone|replica|reproduction|repro|fake|bootleg|(?:^|[^a-z])(?:moc|copy)(?:[^a-z]|$)/i;
+function isFakeProduct(title) {
+  return FAKE_PRODUCT_RE.test(String(title || ''));
+}
+
+// セットの付属品だけの出品（ミニフィグ、説明書、スタンド、単体パーツなど）は、セット本体ではない。
+// 型番が同じでも、それを最安に入れると利益が実際より高く出るので同じ商品に数えない（指示書 5.8）。
+// 「本体」「フルセット」「一式」など、セット全体だと分かる言葉がある出品は除かない。
+// 「のみ」「だけ」「only」は使わない。付属品の言葉がないセット全体の出品を落とさないため。
+const ACCESSORY_RE = /ミニフィグ|フィグ|説明書|取説|スタンド|パーツ|部品|単体|単品|空箱|ジャンク|電飾|ライトキット|台座|(?:^|[^a-z])(?:led|stand|parts?|manual|manuals|instructions?|accessor(?:y|ies)|junk|minifigs?|minifigures?)(?:[^a-z]|$)/i;
+const FULL_SET_RE = /本体|フルセット|一式|完品|全て|全部|揃|セット内容|complete|full set|sealed|with box/i;
+function isAccessoryOnly(title) {
+  const t = String(title || '');
+  return ACCESSORY_RE.test(t) && !FULL_SET_RE.test(t);
+}
+
+// 国内サイトの出品が、eBay の一番売れている商品と同じ商品か（指示書 5.8）。
+// 型番・カード番号が商品名にあれば、その番号が入っていることを必須にする。
+// 番号がなければ、商品名の単語の半分以上が入っていれば同じとみなす。
+function isSameProduct(itemTitle, tokens, productTitle) {
+  if (!tokens || tokens.length === 0) return false;
+  if (isFakeProduct(itemTitle)) return false;
+  // eBay で一番売れている商品自体が付属品（ミニフィグなど）のときは、付属品を除かない
+  if (isAccessoryOnly(itemTitle) && !isAccessoryOnly(productTitle)) return false;
+  const words = new Set(titleWords(itemTitle));
+  const numberTokens = tokens.filter(t => /\d/.test(t));
+  if (numberTokens.length > 0) {
+    return numberTokens.some(t => words.has(t));
+  }
+  let hit = 0;
+  for (const t of tokens) if (words.has(t)) hit++;
+  return hit >= Math.ceil(tokens.length / 2);
 }
 
 // 価格の一覧から件数・最安・平均を出す
@@ -520,7 +578,7 @@ function renderRow(result) {
     '<td class="group-ebay c-max">' + usd(result.ebayMax) + '</td>' +
     jpCells(y, 'y') + jpCells(m, 'm') + jpCells(b, 'b') +
     '<td class="group-result c-jpmin">' + yen(jpMin) + '</td>' +
-    '<td class="group-result c-yen">' + yen(ebayYen) + '</td>' +
+    '<td class="group-result c-yen">' + yen(result.productYen) + '</td>' +
     '<td class="group-result c-diff ' + (diff == null ? 'muted' : diff >= 0 ? 'ok' : 'ng') + '">' +
       (diff == null ? '-' : (diff >= 0 ? '+' : '-' ) + '¥' + Math.abs(Math.round(diff)).toLocaleString('ja-JP')) + '</td>' +
     '<td class="group-result c-limit">' + yen(result.buyLimit) + '</td>' +
@@ -619,13 +677,14 @@ function renderDetails(result) {
   wrap.innerHTML =
     '<summary>' + esc(result.keyword) + ' の詳細（eBay落札 ' + ebayItems.length + '件・商品名と最安の出品を表示）</summary>' +
     (result.topProduct ? '<p class="note">一番売れている商品: ' + esc(result.topProduct.title) + '（' + result.topProduct.count + '件・平均 ' + usd(result.topProduct.avg) + '）</p>' : '') +
+    (result.matchQuery ? '<p class="note">国内サイトでは、上の商品と同じ名前の出品だけを数えています（照合に使った言葉: ' + esc(result.matchQuery) + '）</p>' : '') +
     '<div class="details-cols">' +
       '<div class="details-col"><h4>eBay 落札商品（新しい順・最大50件）</h4>' + listHtml(ebayItems, usd, 50) + '</div>' +
-      '<div class="details-col"><h4>ヤフオク 最安</h4>' + jpTopNote(result.yahoo) +
+      '<div class="details-col"><h4>ヤフオク（同じ商品の出品）</h4>' + jpTopNote(result.yahoo) +
         (result.yahoo.loaded ? listHtml(result.yahoo.items, yen) : '<p class="muted">未取得</p>') + '</div>' +
-      '<div class="details-col"><h4>メルカリ 最安</h4>' + jpTopNote(result.mercari) +
+      '<div class="details-col"><h4>メルカリ（同じ商品の出品）</h4>' + jpTopNote(result.mercari) +
         (result.mercari.loaded ? listHtml(result.mercari.items, yen) : '<p class="muted">未取得</p>') + '</div>' +
-      '<div class="details-col"><h4>ブックオフ 最安</h4>' + jpTopNote(result.bookoff) +
+      '<div class="details-col"><h4>ブックオフ（同じ商品の出品）</h4>' + jpTopNote(result.bookoff) +
         (result.bookoff.loaded ? listHtml(result.bookoff.items, yen) : '<p class="muted">未取得</p>') + '</div>' +
     '</div>';
   $('details').appendChild(wrap);
@@ -656,7 +715,7 @@ async function researchKeyword(keyword, index, cfg) {
     yahoo: { loaded: false, count: 0, min: null, avg: null, items: [], topProduct: null },
     mercari: { loaded: false, count: 0, min: null, avg: null, items: [], topProduct: null },
     bookoff: { loaded: false, count: 0, min: null, avg: null, items: [], topProduct: null },
-    jpMin: null, ebayYen: null, diff: null, buyLimit: null, profit: null
+    jpMin: null, ebayYen: null, productYen: null, diff: null, buyLimit: null, profit: null
   };
   resultMap.set(index, result);
 
@@ -691,6 +750,8 @@ async function researchKeyword(keyword, index, cfg) {
   // eBay平均(円) は eBay の数値がある行すべてで出す（条件未達の行も出す）
   result.ebayYen = result.ebayStats.avg != null ? result.ebayStats.avg * cfg.rate : null;
   result.topProduct = findTopProduct(inWindow);
+  // 比較に使う eBay 側の値は、一番売れている商品の平均（同じ商品どうしを比べるため）
+  result.productYen = result.topProduct && result.topProduct.avg != null ? result.topProduct.avg * cfg.rate : null;
   result.capped = ebayItems.length >= 240;
   if (result.ebayStats.count > 0) {
     result.ebayMax = Math.max.apply(null, result.ebayStats.items.map(x => x.price));
@@ -710,24 +771,39 @@ async function researchKeyword(keyword, index, cfg) {
   renderRow(result);
 
   if (result.met && cfg.jpEnabled && !state.stop) {
-    const targets = [
-      ['yahoo', 'ヤフオク', yahooUrl(keyword), extractYahoo],
-      ['mercari', 'メルカリ', mercariUrl(keyword), extractMercari],
-      ['bookoff', 'ブックオフ', bookoffUrl(keyword), extractBookoff]
-    ];
-    for (const [key, label, url, extractor] of targets) {
-      if (state.stop) break;
-      log('　→ ' + label + ' を検索中...', 'info');
-      const res = await scrapePage(url, extractor, label);
-      const s = summarize(res.items || []);
-      result[key] = { loaded: true, count: s.count, min: s.min, avg: s.avg, items: s.items, topProduct: findTopProduct(s.items) };
-      renderRow(result);
-      if (s.count === 0) {
-        log('　→ ' + label + ': 0件（読み取れませんでした）', 'error');
-      } else {
-        log('　→ ' + label + ': ' + s.count + '件・最安 ' + yen(s.min), 'info');
+    // 国内サイトはキーワードで探し、その中から eBay の一番売れている商品と同じ商品だけを比べる（指示書 5.8）
+    const tokens = productTokens(result.topProduct && result.topProduct.title);
+    result.matchQuery = tokens.join(' ');
+    if (tokens.length === 0) {
+      log('　→ eBay の一番売れている商品名が決まらないため、国内サイトは調べません', 'error');
+    } else {
+      log('　→ 国内サイトで「' + result.topProduct.title + '」と同じ商品を探します', 'info');
+      const targets = [
+        ['yahoo', 'ヤフオク', yahooUrl(keyword), extractYahoo],
+        ['mercari', 'メルカリ', mercariUrl(keyword), extractMercari],
+        ['bookoff', 'ブックオフ', bookoffUrl(keyword), extractBookoff]
+      ];
+      for (const [key, label, url, extractor] of targets) {
+        if (state.stop) break;
+        log('　→ ' + label + ' を検索中...', 'info');
+        const res = await scrapePage(url, extractor, label);
+        const all = summarize(res.items || []);
+        const productTitle = result.topProduct && result.topProduct.title;
+        const fakes = (res.items || []).filter(it => isFakeProduct(it.title) ||
+          (isAccessoryOnly(it.title) && !isAccessoryOnly(productTitle))).length;
+        const same = summarize((res.items || []).filter(it => isSameProduct(it.title, tokens, productTitle)));
+        result[key] = { loaded: true, count: same.count, min: same.min, avg: same.avg, items: same.items, topProduct: findTopProduct(same.items) };
+        result[key].total = all.count;
+        result[key].fakes = fakes;
+        renderRow(result);
+        const fakeNote = fakes ? '（互換品・コピー品・付属品のみ ' + fakes + '件を除く）' : '';
+        if (same.count === 0) {
+          log('　→ ' + label + ': 同じ商品は見つかりませんでした（キーワードの出品 ' + all.count + '件）' + fakeNote, 'error');
+        } else {
+          log('　→ ' + label + ': 同じ商品 ' + same.count + '件・最安 ' + yen(same.min) + fakeNote, 'info');
+        }
+        await sleep(400);
       }
-      await sleep(400);
     }
   }
 
@@ -735,8 +811,8 @@ async function researchKeyword(keyword, index, cfg) {
     const mink = [result.yahoo, result.mercari, result.bookoff]
       .filter(s => s.count > 0 && s.min != null).map(s => s.min);
     result.jpMin = mink.length ? Math.min.apply(null, mink) : null;
-    result.diff = (result.ebayYen != null && result.jpMin != null) ? result.ebayYen - result.jpMin : null;
-    result.buyLimit = buyLimitCalc(result.ebayYen, cfg.feeRate, cfg.fixedFee, cfg.rate, cfg.targetMargin);
+    result.diff = (result.productYen != null && result.jpMin != null) ? result.productYen - result.jpMin : null;
+    result.buyLimit = buyLimitCalc(result.productYen, cfg.feeRate, cfg.fixedFee, cfg.rate, cfg.targetMargin);
     result.profit = (result.buyLimit != null && result.jpMin != null) ? result.buyLimit - result.jpMin : null;
     renderDetails(result);
   }
@@ -757,7 +833,10 @@ function updateSummary() {
   $('summary').textContent = total === 0 ? '' :
     total + '件を調査し、条件を満たしたのは ' + met + '件でした。' +
     (hidden ? '絞り込みで ' + hidden + '件を隠しています。' : '') +
-    '「差額」は eBay 平均落札(円) − 最安仕入(円) です。送料は含みません。' +
+    '「差額」は 同じ商品の平均(円) − 最安仕入(円) です。送料は含みません。' +
+    '「同じ商品の平均(円)」は、eBay で一番売れている商品の平均落札(USD)を円に直したものです。' +
+    '国内サイトはキーワードで探し、その中から eBay の一番売れている商品と同じ名前の出品だけを数えます。' +
+    '「最安仕入」は、その同じ商品の最安値です。' +
     '「仕入上限」は eBay平均(円) − eBay手数料 − 固定手数料 − 目標利益 です。この金額以下なら利益が出ます。';
 }
 
