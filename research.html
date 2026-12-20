@@ -76,39 +76,48 @@
       <div class="filters">
         <label class="check"><input type="checkbox" id="filter-met"> 最低販売数以上だけ表示</label>
         <label class="check"><input type="checkbox" id="filter-profit"> 利益が出るものだけ表示</label>
+        <label class="check">並べ替え
+          <select id="sort">
+            <option value="input">入力した順</option>
+            <option value="profit">利益が高い順</option>
+            <option value="diff">差額が高い順</option>
+            <option value="count">eBay 販売数が多い順</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="only-main" checked> 主要な列だけ表示</label>
       </div>
       <div class="table-scroll">
         <table id="results">
           <thead>
             <tr>
-              <th rowspan="2">キーワード</th>
-              <th rowspan="2">一番売れている商品名</th>
-              <th colspan="4" class="group-ebay">eBay 落札（期間内）</th>
-              <th colspan="3" class="group-jp">ヤフオク</th>
-              <th colspan="3" class="group-jp">メルカリ</th>
-              <th colspan="3" class="group-jp">ブックオフ</th>
-              <th colspan="5" class="group-result">比較</th>
-              <th rowspan="2">シート</th>
+              <th rowspan="2" class="c-kw">キーワード</th>
+              <th rowspan="2" class="c-top">一番売れている商品名</th>
+              <th colspan="4" class="group-ebay" id="g-ebay">eBay 落札（期間内）</th>
+              <th colspan="3" class="group-jp" id="g-yahoo">ヤフオク</th>
+              <th colspan="3" class="group-jp" id="g-mercari">メルカリ</th>
+              <th colspan="3" class="group-jp" id="g-bookoff">ブックオフ</th>
+              <th colspan="5" class="group-result" id="g-result">比較</th>
+              <th rowspan="2" class="c-copy">シート</th>
             </tr>
             <tr>
-              <th class="group-ebay">販売数</th>
-              <th class="group-ebay">平均(USD)</th>
-              <th class="group-ebay">最安(USD)</th>
-              <th class="group-ebay">最高(USD)</th>
-              <th class="group-jp">件数</th>
-              <th class="group-jp">最安(円)</th>
-              <th class="group-jp">平均(円)</th>
-              <th class="group-jp">件数</th>
-              <th class="group-jp">最安(円)</th>
-              <th class="group-jp">平均(円)</th>
-              <th class="group-jp">件数</th>
-              <th class="group-jp">最安(円)</th>
-              <th class="group-jp">平均(円)</th>
-              <th class="group-result">最安仕入(円)</th>
-              <th class="group-result">eBay平均(円)</th>
-              <th class="group-result">差額(円)</th>
-              <th class="group-result">仕入上限(円)</th>
-              <th class="group-result">利益(円)</th>
+              <th class="group-ebay c-n">販売数</th>
+              <th class="group-ebay c-avg">平均(USD)</th>
+              <th class="group-ebay c-min">最安(USD)</th>
+              <th class="group-ebay c-max">最高(USD)</th>
+              <th class="group-jp c-yn">件数</th>
+              <th class="group-jp c-ymin">最安(円)</th>
+              <th class="group-jp c-yavg">平均(円)</th>
+              <th class="group-jp c-mn">件数</th>
+              <th class="group-jp c-mmin">最安(円)</th>
+              <th class="group-jp c-mavg">平均(円)</th>
+              <th class="group-jp c-bn">件数</th>
+              <th class="group-jp c-bmin">最安(円)</th>
+              <th class="group-jp c-bavg">平均(円)</th>
+              <th class="group-result c-jpmin">最安仕入(円)</th>
+              <th class="group-result c-yen">eBay平均(円)</th>
+              <th class="group-result c-diff">差額(円)</th>
+              <th class="group-result c-limit">仕入上限(円)</th>
+              <th class="group-result c-profit">利益(円)</th>
             </tr>
           </thead>
           <tbody id="result-body"></tbody>

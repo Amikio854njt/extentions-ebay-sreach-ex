@@ -106,8 +106,22 @@ td.ng { color: #b91c1c; }
 td.muted { color: #999; }
 td.copy-cell { text-align: center; background: #f4fbf4; }
 button.copy-btn { padding: 4px 8px; font-size: 11px; }
+button.login-btn { padding: 3px 8px; margin-top: 4px; font-size: 11px; }
+/* キーワードの列は横に送っても残す */
+#results th.c-kw, #results td.kw { position: sticky; left: 0; z-index: 1; }
+#results th.c-kw { background: #f7f7f7; }
+#results td.kw { background: #fff; }
+/* 主要な列だけ表示のときに隠す列 */
+#results.main-only { min-width: 0; }
+table.main-only .c-top,
+table.main-only .c-avg, table.main-only .c-min, table.main-only .c-max,
+table.main-only .c-yn, table.main-only .c-ymin, table.main-only .c-yavg,
+table.main-only .c-mn, table.main-only .c-mmin, table.main-only .c-mavg,
+table.main-only .c-bn, table.main-only .c-bmin, table.main-only .c-bavg,
+table.main-only .c-jpmin, table.main-only .c-diff { display: none; }
 .filters { display: flex; flex-wrap: wrap; gap: 16px; margin: 0 0 10px; }
 .filters .check { padding-bottom: 0; }
+.filters select { padding: 3px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 12px; }
 tr.not-met td { opacity: 0.65; }
 .details-block {
   margin-top: 12px;

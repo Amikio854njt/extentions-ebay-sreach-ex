@@ -6,6 +6,7 @@
 const state = { running: false, stop: false };
 const resultMap = new Map();
 const SAVE_KEY = 'researchSaved';
+const SETTINGS_KEY = 'researchSettings';
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 function $(id) { return document.getElementById(id); }
@@ -349,6 +350,48 @@ async function saveResults(cfg) {
     await chrome.storage.local.set({ [SAVE_KEY]: { savedAt: Date.now(), cfg, results: allResults.map(trimmedResult) } });
   } catch (e) { /* 保存できなくても結果は画面に残す */ }
 }
+// 設定だけを別に保存する（結果が0件でも次に開いたとき同じ設定で始められる）
+function saveSettings() {
+  if (!chrome.storage || !chrome.storage.local) return;
+  const s = {
+    keywords: $('keywords').value,
+    minSold: $('min-sold').value,
+    months: $('months').value,
+    rate: $('rate').value,
+    feeRate: $('fee-rate').value,
+    fixedFee: $('fixed-fee').value,
+    targetMargin: $('target-margin').value,
+    jpEnabled: $('jp-sites').checked,
+    onlyMain: $('only-main').checked,
+    sort: $('sort').value
+  };
+  try { chrome.storage.local.set({ [SETTINGS_KEY]: s }).catch(() => {}); } catch (e) { /* 保存できなくてもよい */ }
+}
+let settingsTimer = null;
+function scheduleSaveSettings() {
+  clearTimeout(settingsTimer);
+  settingsTimer = setTimeout(saveSettings, 400);
+}
+async function restoreSettings() {
+  if (!chrome.storage || !chrome.storage.local) return;
+  let s = null;
+  try {
+    const obj = await chrome.storage.local.get(SETTINGS_KEY);
+    s = obj && obj[SETTINGS_KEY];
+  } catch (e) { return; }
+  if (!s) return;
+  if (typeof s.keywords === 'string') $('keywords').value = s.keywords;
+  if (s.minSold != null) $('min-sold').value = s.minSold;
+  if (s.months != null) $('months').value = s.months;
+  if (s.rate != null) $('rate').value = s.rate;
+  if (s.feeRate != null) $('fee-rate').value = s.feeRate;
+  if (s.fixedFee != null) $('fixed-fee').value = s.fixedFee;
+  if (s.targetMargin != null) $('target-margin').value = s.targetMargin;
+  if (typeof s.jpEnabled === 'boolean') $('jp-sites').checked = s.jpEnabled;
+  if (typeof s.onlyMain === 'boolean') $('only-main').checked = s.onlyMain;
+  if (s.sort) $('sort').value = s.sort;
+}
+
 async function restoreResults() {
   if (!chrome.storage || !chrome.storage.local) return;
   let data = null;
@@ -464,26 +507,75 @@ function renderRow(result) {
     : '期間内の落札数' + (result.undated ? '（日付不明 ' + result.undated + '件は除く）' : '');
 
   tr.innerHTML =
-    '<td class="kw">' + esc(result.keyword) +
-      (result.met ? '' : '<br><span class="muted" style="font-weight:normal">' + (result.loginRequired ? 'eBay未ログイン' : '条件未達') + '</span>') + '</td>' +
-    '<td class="top-product">' + topProductHtml(result.topProduct, usd, '') +
+    '<td class="kw c-kw">' + esc(result.keyword) +
+      (result.met ? '' : '<br><span class="muted" style="font-weight:normal">' + (result.loginRequired ? 'eBay未ログイン' : '条件未達') + '</span>' +
+        (result.loginRequired ? '<br><button type="button" class="login-btn">eBay にログイン</button>' : '')) + '</td>' +
+    '<td class="top-product c-top">' + topProductHtml(result.topProduct, usd, '') +
       topProductHtml(y && y.topProduct, yen, 'ヤフオク: ') +
       topProductHtml(m && m.topProduct, yen, 'メルカリ: ') +
       topProductHtml(b && b.topProduct, yen, 'ブックオフ: ') + '</td>' +
-    '<td class="group-ebay" title="' + esc(soldTitle) + '">' + (result.ebayLoaded ? e.count + (result.capped ? '+' : '') : '-') + '</td>' +
-    '<td class="group-ebay">' + usd(e.avg) + '</td>' +
-    '<td class="group-ebay">' + usd(e.min) + '</td>' +
-    '<td class="group-ebay">' + usd(result.ebayMax) + '</td>' +
-    jpCells(y) + jpCells(m) + jpCells(b) +
-    '<td class="group-result">' + yen(jpMin) + '</td>' +
-    '<td class="group-result">' + yen(ebayYen) + '</td>' +
-    '<td class="group-result ' + (diff == null ? 'muted' : diff >= 0 ? 'ok' : 'ng') + '">' +
+    '<td class="group-ebay c-n" title="' + esc(soldTitle) + '">' + (result.ebayLoaded ? e.count + (result.capped ? '+' : '') : '-') + '</td>' +
+    '<td class="group-ebay c-avg">' + usd(e.avg) + '</td>' +
+    '<td class="group-ebay c-min">' + usd(e.min) + '</td>' +
+    '<td class="group-ebay c-max">' + usd(result.ebayMax) + '</td>' +
+    jpCells(y, 'y') + jpCells(m, 'm') + jpCells(b, 'b') +
+    '<td class="group-result c-jpmin">' + yen(jpMin) + '</td>' +
+    '<td class="group-result c-yen">' + yen(ebayYen) + '</td>' +
+    '<td class="group-result c-diff ' + (diff == null ? 'muted' : diff >= 0 ? 'ok' : 'ng') + '">' +
       (diff == null ? '-' : (diff >= 0 ? '+' : '-' ) + '¥' + Math.abs(Math.round(diff)).toLocaleString('ja-JP')) + '</td>' +
-    '<td class="group-result">' + yen(result.buyLimit) + '</td>' +
-    '<td class="group-result ' + (result.profit == null ? 'muted' : result.profit >= 0 ? 'ok' : 'ng') + '">' +
+    '<td class="group-result c-limit">' + yen(result.buyLimit) + '</td>' +
+    '<td class="group-result c-profit ' + (result.profit == null ? 'muted' : result.profit >= 0 ? 'ok' : 'ng') + '">' +
       (result.profit == null ? '-' : (result.profit >= 0 ? '+' : '-') + '¥' + Math.abs(Math.round(result.profit)).toLocaleString('ja-JP')) + '</td>' +
-    '<td class="copy-cell"><button type="button" class="copy-btn" data-index="' + result.index + '">コピー</button></td>';
+    '<td class="copy-cell c-copy"><button type="button" class="copy-btn" data-index="' + result.index + '">コピー</button></td>';
   tr.style.display = shouldHide(result) ? 'none' : '';
+  applySort();
+}
+
+// 並べ替えの値（数字が大きいものを上にする）
+function sortValue(r, mode) {
+  if (mode === 'profit') return r.profit == null ? -Infinity : r.profit;
+  if (mode === 'diff') return r.diff == null ? -Infinity : r.diff;
+  if (mode === 'count') return (r.ebayStats && r.ebayStats.count) || 0;
+  return r.index;
+}
+
+// 選択した順に表と詳細を並べ直す
+function applySort() {
+  if (!$('sort')) return;
+  const mode = $('sort').value || 'input';
+  const list = allResults.slice();
+  if (mode === 'input') {
+    list.sort((a, b) => a.index - b.index);
+  } else {
+    list.sort((a, b) => {
+      const va = sortValue(a, mode);
+      const vb = sortValue(b, mode);
+      if (va !== vb) return vb > va ? 1 : -1;
+      return a.index - b.index;
+    });
+  }
+  const tbody = $('result-body');
+  const details = $('details');
+  for (const r of list) {
+    const tr = document.getElementById('row-' + r.index);
+    if (tr) tbody.appendChild(tr);
+    const d = document.getElementById('detail-' + r.index);
+    if (d) details.appendChild(d);
+  }
+}
+
+// 「主要な列だけ表示」の切り替え
+function applyColumnMode() {
+  const on = $('only-main') ? $('only-main').checked : true;
+  $('results').classList.toggle('main-only', on);
+  const gEbay = $('g-ebay');
+  const gResult = $('g-result');
+  if (gEbay) gEbay.colSpan = on ? 1 : 4;
+  if (gResult) gResult.colSpan = on ? 3 : 5;
+  for (const id of ['g-yahoo', 'g-mercari', 'g-bookoff']) {
+    const th = $(id);
+    if (th) th.style.display = on ? 'none' : '';
+  }
 }
 
 // 一番多い商品名を1行で表す（商品がなければ空）
@@ -493,13 +585,13 @@ function topProductHtml(tp, fmt, label) {
     '<br><span class="muted" style="font-weight:normal">' + tp.count + '件・平均 ' + fmt(tp.avg) + '</span>';
 }
 
-function jpCells(s) {
+function jpCells(s, key) {
   if (!s || !s.loaded) {
-    return '<td class="group-jp muted">-</td><td class="group-jp muted">-</td><td class="group-jp muted">-</td>';
+    return '<td class="group-jp c-' + key + 'n muted">-</td><td class="group-jp c-' + key + 'min muted">-</td><td class="group-jp c-' + key + 'avg muted">-</td>';
   }
-  return '<td class="group-jp">' + s.count + '</td>' +
-    '<td class="group-jp">' + yen(s.min) + '</td>' +
-    '<td class="group-jp">' + yen(s.avg) + '</td>';
+  return '<td class="group-jp c-' + key + 'n">' + s.count + '</td>' +
+    '<td class="group-jp c-' + key + 'min">' + yen(s.min) + '</td>' +
+    '<td class="group-jp c-' + key + 'avg">' + yen(s.avg) + '</td>';
 }
 
 function listHtml(items, fmt, limit) {
@@ -685,6 +777,7 @@ async function run() {
     return;
   }
 
+  saveSettings();
   state.running = true;
   state.stop = false;
   $('run').disabled = true;
@@ -734,6 +827,12 @@ function clearResults(clearLog) {
 }
 
 $('result-body').addEventListener('click', async ev => {
+  const loginBtn = ev.target.closest('button.login-btn');
+  if (loginBtn) {
+    try { chrome.tabs.create({ url: 'https://www.ebay.com/' }); } catch (e) { window.open('https://www.ebay.com/', '_blank'); }
+    log('eBay を開きました。ログインしてから、もう一度リサーチを実行してください', 'info');
+    return;
+  }
   const btn = ev.target.closest('button.copy-btn');
   if (!btn) return;
   const r = resultMap.get(parseInt(btn.dataset.index, 10));
@@ -745,8 +844,23 @@ $('result-body').addEventListener('click', async ev => {
 });
 $('filter-met').addEventListener('change', applyFilters);
 $('filter-profit').addEventListener('change', applyFilters);
+$('sort').addEventListener('change', applySort);
+$('only-main').addEventListener('change', applyColumnMode);
 
-restoreResults();
+// 入力が変わったら設定を自動で保存する
+for (const id of ['keywords', 'min-sold', 'months', 'rate', 'fee-rate', 'fixed-fee', 'target-margin']) {
+  $(id).addEventListener('input', scheduleSaveSettings);
+}
+for (const id of ['jp-sites', 'only-main', 'sort']) {
+  $(id).addEventListener('change', scheduleSaveSettings);
+}
+
+(async () => {
+  await restoreResults();
+  await restoreSettings();
+  applyColumnMode();
+  applySort();
+})();
 
 $('run').addEventListener('click', run);
 $('stop').addEventListener('click', () => {
@@ -754,4 +868,8 @@ $('stop').addEventListener('click', () => {
   state.stop = true;
   log('停止の合図を受け付けました。今の読み取りが終わったら止まります...', 'error');
 });
-$('clear').addEventListener('click', () => clearResults(true));
+$('clear').addEventListener('click', () => {
+  const ok = confirm('表示中の結果と保存した結果を消します。設定は消しません。よろしいですか？');
+  if (!ok) return;
+  clearResults(true);
+});
